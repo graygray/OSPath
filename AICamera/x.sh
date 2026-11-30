@@ -2074,6 +2074,63 @@ except KeyboardInterrupt:
 			echo "  $0 aic mc can [interface]           Show SocketCAN status/statistics"
 		fi
 
+	elif [ "$2" = "orbbec" ]; then
+		# camera_name -> launch file / usb_port (same as wheeltec_nav2 camera_switch_launch.py)
+		orbbec_cam="${4:-camera_front_down}"
+		case "$orbbec_cam" in
+			camera_front_down) orbbec_launch="gemini_ew.launch.py"; orbbec_usb="3-1.2.1" ;;
+			camera_rear_down)  orbbec_launch="gemini_ew.launch.py"; orbbec_usb="3-1.1.1" ;;
+			camera_front_up)   orbbec_launch="astra.launch.py";     orbbec_usb="1-1.3" ;;
+			camera_rear_up)    orbbec_launch="astra.launch.py";     orbbec_usb="4-1.4.1" ;;
+			*) orbbec_launch=""; orbbec_usb="" ;;
+		esac
+
+		if [ "$3" = "r" ]; then
+			if [ "$orbbec_cam" = "all" ]; then
+				run_cmd ros2 launch wheeltec_nav2 camera_switch_launch.py
+			elif [ -z "$orbbec_launch" ]; then
+				echo "Usage: $0 aic orbbec r {camera_front_down|camera_rear_down|camera_front_up|camera_rear_up|all}" >&2
+				exit 1
+			else
+				run_cmd ros2 launch orbbec_camera "$orbbec_launch" \
+					camera_name:="$orbbec_cam" usb_port:="$orbbec_usb" device_num:=4 \
+					flip_depth:=false point_cloud_qos:=sensor_data
+			fi
+		elif [ "$3" = "i" ]; then
+			for ipk_file in orbbec-camera-msgs_0.0.2-r0_armv8a.ipk orbbec-camera_0.0.2-r0_armv8a.ipk; do
+				run_cmd opkg install $ipk_file --force-reinstall
+			done
+		elif [ "$3" = "ck" ]; then
+			run_cmd --pipe opkg list-installed -- grep --color=auto orbbec
+			run_cmd ros2 pkg prefix orbbec_camera
+			log_step "lsusb -d 2bc5: (Orbbec USB devices)"
+			lsusb -d 2bc5: 2>/dev/null || echo "lsusb not available"
+			run_cmd --pipe ps aux -- grep -E --color=auto "camera_container|orbbec"
+		elif [ "$3" = "list" ]; then
+			log_separator "Nodes"
+			ros2 node list | grep -E "camera_" || true
+			log_separator "Topics"
+			ros2 topic list | grep -E "camera_|depth|points" || true
+		elif [ "$3" = "hz" ]; then
+			if [ -z "$4" ]; then
+				echo "Usage: $0 aic orbbec hz <topic>   (see: $0 aic orbbec list)" >&2
+				exit 1
+			fi
+			run_cmd ros2 topic hz "$4"
+		elif [ "$3" = "param" ]; then
+			run_cmd ros2 param dump "/$orbbec_cam"
+		else
+			echo "Orbbec camera commands:"
+			echo "  <camera> = camera_front_down(default)|camera_rear_down|camera_front_up|camera_rear_up"
+			echo "  $0 aic orbbec r [<camera>|all]      Launch one camera, or all via camera_switch_launch.py"
+			echo "                                      (stop the node_manager camera node first to avoid USB conflict)"
+			echo "  $0 aic orbbec i                     Reinstall orbbec-camera-msgs + orbbec-camera IPKs"
+			echo "  $0 aic orbbec ck                    Check installed IPKs, USB devices, running processes"
+			echo "  $0 aic orbbec list                  List camera nodes and topics"
+			echo "  $0 aic orbbec hz <topic>            Show topic rate"
+			echo "  $0 aic orbbec param [<camera>]      Dump camera node parameters"
+		fi
+
 	fi
 
 	;;

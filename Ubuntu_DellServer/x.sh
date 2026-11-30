@@ -151,6 +151,20 @@ if [ "$1" = "mc" ] ; then
 	fi
 fi
 
+if [ "$1" = "orbbec" ] ; then
+	ipk_files="orbbec-camera_0.0.2-r0_armv8a.ipk orbbec-camera-msgs_0.0.2-r0_armv8a.ipk"
+	if [ "$2" = "b" ]; then
+		run_cmd bitbake orbbec-camera
+	elif [ "$2" = "c" ]; then
+		run_cmd bitbake -c cleansstate orbbec-camera orbbec-camera-msgs
+	elif [ "$2" = "ftp" ]; then
+		for ipk_file in $ipk_files; do
+			echo "copy orbbec ipk ($ipk_file) to ftp... "
+			cp -rf "$PROJ_ROOT/build/tmp/deploy/ipk/armv8a/$ipk_file" "$FTP_DIR/gray/amr/"
+		done
+	fi
+fi
+
 # AI Camera
 if [ "$1" = "aic" ] ; then
 
