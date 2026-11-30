@@ -130,6 +130,61 @@ wait_for_runtime_process() {
 	done
 }
 
+# Stop running Orbbec camera launches (node_manager's camera_switch_launch.py and
+# manual "ros2 launch orbbec_camera ..." runs) and everything they started, so a
+# new launch can open the USB devices. node_manager does not respawn the camera.
+stop_orbbec_cameras() {
+	# Match only the launch commands themselves (not editors/greps mentioning the file).
+	local pattern='ros2 launch (wheeltec_nav2 camera_switch_launch\.py|orbbec_camera [a-z0-9_]+\.launch\.py)'
+	local -a roots=() tree=() queue=()
+	local pid child sig deadline alive
+
+	while read -r pid; do
+		[ -n "$pid" ] && [ "$pid" != "$$" ] && [ "$pid" != "$BASHPID" ] && roots+=("$pid")
+	done < <(pgrep -f "$pattern")
+	if [ "${#roots[@]}" -eq 0 ]; then
+		echo "No running Orbbec camera launch found"
+		return 0
+	fi
+
+	queue=("${roots[@]}")
+	while [ "${#queue[@]}" -gt 0 ]; do
+		pid="${queue[0]}"
+		queue=("${queue[@]:1}")
+		tree+=("$pid")
+		while read -r child; do
+			[ -n "$child" ] && queue+=("$child")
+		done < <(pgrep -P "$pid")
+	done
+
+	log_separator "Stopping Orbbec camera processes"
+	for pid in "${tree[@]}"; do
+		[ -r "/proc/$pid/cmdline" ] && printf '%s\t%s\n' "$pid" "$(tr '\0' ' ' < "/proc/$pid/cmdline")"
+	done
+
+	# SIGINT lets ros2 launch shut its nodes down cleanly; escalate if anything lingers.
+	for sig in INT TERM KILL; do
+		if [ "$sig" = "INT" ]; then
+			kill -INT "${roots[@]}" 2>/dev/null
+		else
+			echo "Camera processes still running, sending SIG$sig"
+			kill -"$sig" "${tree[@]}" 2>/dev/null
+		fi
+		deadline=$((SECONDS + 5))
+		while :; do
+			alive=no
+			for pid in "${tree[@]}"; do
+				kill -0 "$pid" 2>/dev/null && { alive=yes; break; }
+			done
+			[ "$alive" = no ] && { echo "Orbbec camera processes stopped"; return 0; }
+			[ "$SECONDS" -ge "$deadline" ] && break
+			sleep 0.2
+		done
+	done
+	echo "Failed to stop Orbbec camera processes" >&2
+	return 1
+}
+
 restart_firmware() (
 	local mode="$1"
 	flock -x 9 || exit 1
@@ -2076,7 +2131,7 @@ except KeyboardInterrupt:
 
 	elif [ "$2" = "orbbec" ]; then
 		# camera_name -> launch file / usb_port (same as wheeltec_nav2 camera_switch_launch.py)
-		orbbec_cam="${4:-camera_front_down}"
+		orbbec_cam="${4:-camera_front_up}"
 		case "$orbbec_cam" in
 			camera_front_down) orbbec_launch="gemini_ew.launch.py"; orbbec_usb="3-1.2.1" ;;
 			camera_rear_down)  orbbec_launch="gemini_ew.launch.py"; orbbec_usb="3-1.1.1" ;;
@@ -2086,16 +2141,20 @@ except KeyboardInterrupt:
 		esac
 
 		if [ "$3" = "r" ]; then
-			if [ "$orbbec_cam" = "all" ]; then
-				run_cmd ros2 launch wheeltec_nav2 camera_switch_launch.py
-			elif [ -z "$orbbec_launch" ]; then
+			if [ "$orbbec_cam" != "all" ] && [ -z "$orbbec_launch" ]; then
 				echo "Usage: $0 aic orbbec r {camera_front_down|camera_rear_down|camera_front_up|camera_rear_up|all}" >&2
 				exit 1
+			fi
+			stop_orbbec_cameras || exit 1
+			if [ "$orbbec_cam" = "all" ]; then
+				run_cmd ros2 launch wheeltec_nav2 camera_switch_launch.py
 			else
 				run_cmd ros2 launch orbbec_camera "$orbbec_launch" \
 					camera_name:="$orbbec_cam" usb_port:="$orbbec_usb" device_num:=4 \
 					flip_depth:=false point_cloud_qos:=sensor_data
 			fi
+		elif [ "$3" = "stop" ]; then
+			stop_orbbec_cameras || exit 1
 		elif [ "$3" = "i" ]; then
 			for ipk_file in orbbec-camera-msgs_0.0.2-r0_armv8a.ipk orbbec-camera_0.0.2-r0_armv8a.ipk; do
 				run_cmd opkg install $ipk_file --force-reinstall
@@ -2121,9 +2180,11 @@ except KeyboardInterrupt:
 			run_cmd ros2 param dump "/$orbbec_cam"
 		else
 			echo "Orbbec camera commands:"
-			echo "  <camera> = camera_front_down(default)|camera_rear_down|camera_front_up|camera_rear_up"
-			echo "  $0 aic orbbec r [<camera>|all]      Launch one camera, or all via camera_switch_launch.py"
-			echo "                                      (stop the node_manager camera node first to avoid USB conflict)"
+			echo "  <camera> = camera_front_up(default)|camera_front_down|camera_rear_down|camera_rear_up"
+			echo "  $0 aic orbbec r [<camera>|all]      Stop running camera launches, then launch one camera"
+			echo "                                      or all via camera_switch_launch.py"
+			echo "  $0 aic orbbec stop                  Stop node_manager's and manual camera launches"
+			echo "                                      (node_manager does not relaunch it; reboot to restore)"
 			echo "  $0 aic orbbec i                     Reinstall orbbec-camera-msgs + orbbec-camera IPKs"
 			echo "  $0 aic orbbec ck                    Check installed IPKs, USB devices, running processes"
 			echo "  $0 aic orbbec list                  List camera nodes and topics"

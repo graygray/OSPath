@@ -157,6 +157,8 @@ if [ "$1" = "orbbec" ] ; then
 		run_cmd bitbake orbbec-camera
 	elif [ "$2" = "c" ]; then
 		run_cmd bitbake -c cleansstate orbbec-camera orbbec-camera-msgs
+	elif [ "$2" = "ebb" ]; then
+		run_cmd nano "$PROJ_ROOT/src/meta-ros/meta-ros2-humble/recipes-primax/application/orbbec-camera_0.0.2.bb"
 	elif [ "$2" = "ftp" ]; then
 		for ipk_file in $ipk_files; do
 			echo "copy orbbec ipk ($ipk_file) to ftp... "
