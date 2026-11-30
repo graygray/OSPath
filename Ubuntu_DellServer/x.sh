@@ -145,6 +145,8 @@ if [ "$1" = "mc" ] ; then
 	ipk_file="motor-control-g4dual_0.1.0-r0_armv8a.ipk"
 	if [ "$2" = "b" ]; then
 		run_cmd bitbake motor-control-g4dual
+	elif [ "$2" = "ebb" ]; then
+		run_cmd nano "$PROJ_ROOT/src/meta-ros/meta-ros2-humble/recipes-primax/application/motor-control-g4dual_0.1.0.bb"
 	elif [ "$2" = "ftp" ]; then
 		echo "copy mc ipk ($ipk_file) to ftp... "
 		cp -rf "$PROJ_ROOT/build/tmp/deploy/ipk/armv8a/$ipk_file" "$FTP_DIR/gray/amr/"
