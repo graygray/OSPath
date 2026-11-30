@@ -148,8 +148,7 @@ if [ "$1" = "mc" ] ; then
 	elif [ "$2" = "ebb" ]; then
 		run_cmd nano "$PROJ_ROOT/src/meta-ros/meta-ros2-humble/recipes-primax/application/motor-control-g4dual_0.1.0.bb"
 	elif [ "$2" = "ftp" ]; then
-		echo "copy mc ipk ($ipk_file) to ftp... "
-		cp -rf "$PROJ_ROOT/build/tmp/deploy/ipk/armv8a/$ipk_file" "$FTP_DIR/gray/amr/"
+		run_cmd cp -rf "$PROJ_ROOT/build/tmp/deploy/ipk/armv8a/$ipk_file" "$FTP_DIR/gray/amr/"
 	fi
 fi
 
@@ -163,7 +162,6 @@ if [ "$1" = "orbbec" ] ; then
 		run_cmd nano "$PROJ_ROOT/src/meta-ros/meta-ros2-humble/recipes-primax/application/orbbec-camera_0.0.2.bb"
 	elif [ "$2" = "ftp" ]; then
 		for ipk_file in $ipk_files; do
-			echo "copy orbbec ipk ($ipk_file) to ftp... "
 			run_cmd cp -rf "$PROJ_ROOT/build/tmp/deploy/ipk/armv8a/$ipk_file" "$FTP_DIR/gray/amr/"
 		done
 	fi
