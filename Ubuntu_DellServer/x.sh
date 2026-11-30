@@ -164,7 +164,7 @@ if [ "$1" = "orbbec" ] ; then
 	elif [ "$2" = "ftp" ]; then
 		for ipk_file in $ipk_files; do
 			echo "copy orbbec ipk ($ipk_file) to ftp... "
-			cp -rf "$PROJ_ROOT/build/tmp/deploy/ipk/armv8a/$ipk_file" "$FTP_DIR/gray/amr/"
+			run_cmd cp -rf "$PROJ_ROOT/build/tmp/deploy/ipk/armv8a/$ipk_file" "$FTP_DIR/gray/amr/"
 		done
 	fi
 fi
