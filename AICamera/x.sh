@@ -956,9 +956,14 @@ aic)
 			run_cmd arv-tool-0.8 control DeviceReset
 
 		elif [ "$3" = "utility" ]; then
-			echo "/usr/bin/python3 $primax_dir/misc/utility_gui.py &"
-			pkill -f utility_gui.py
-			/usr/bin/python3 "$primax_dir/misc/utility_gui.py" &
+			# utility_gui.py ships in primax-devtools, which release images leave out.
+			if [ ! -f "$primax_dir/misc/utility_gui.py" ]; then
+				echo " utility_gui is not installed on this image (primax-devtools)"
+			else
+				echo "/usr/bin/python3 $primax_dir/misc/utility_gui.py &"
+				pkill -f utility_gui.py
+				/usr/bin/python3 "$primax_dir/misc/utility_gui.py" &
+			fi
 
 		elif [ "$3" = "ntp" ]; then
 			echo " Restart time sync daemon "
