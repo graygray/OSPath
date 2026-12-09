@@ -1304,6 +1304,16 @@ fi
 
 if [ "${1:-}" = "codex" ]; then
     echo "update codex..."
-    echo "codex cli : curl -fsSL https://chatgpt.com/codex/install.sh | sh"
-    curl -fsSL https://chatgpt.com/codex/install.sh | sh
+    echo "codex cli : download installer, then run with terminal stdin"
+    (
+        # Keep stdin connected to the terminal for the installer's Codex launch.
+        codex_installer=$(mktemp) || exit $?
+        trap 'rm -f -- "$codex_installer"' EXIT
+        curl -fsSL https://chatgpt.com/codex/install.sh -o "$codex_installer" || exit $?
+        if [ -t 0 ] && [ -t 1 ]; then
+            sh "$codex_installer"
+        else
+            CODEX_NON_INTERACTIVE=1 sh "$codex_installer"
+        fi
+    )
 fi
