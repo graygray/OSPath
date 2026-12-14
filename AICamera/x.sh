@@ -956,9 +956,9 @@ aic)
 			run_cmd arv-tool-0.8 control DeviceReset
 
 		elif [ "$3" = "utility" ]; then
-			# utility_gui.py ships in primax-devtools, which release images leave out.
+			# The Python GUI is optional; the QML desktop is packaged separately.
 			if [ ! -f "$primax_dir/misc/utility_gui.py" ]; then
-				echo " utility_gui is not installed on this image (primax-devtools)"
+				echo " utility_gui is not installed on this image (primax-pyqt5-tools)"
 			else
 				echo "/usr/bin/python3 $primax_dir/misc/utility_gui.py &"
 				pkill -f utility_gui.py
