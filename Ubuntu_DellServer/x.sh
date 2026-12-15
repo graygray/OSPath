@@ -163,7 +163,7 @@ if [ "$1" = "orbbec" ] ; then
 	elif [ "$2" = "ftp" ]; then
 		for ipk_file in $ipk_files; do
 			run_cmd cp -rf "$PROJ_ROOT/build/tmp/deploy/ipk/armv8a/$ipk_file" "$FTP_DIR/gray/amr/"
-			run_cmd cp -rf "$PROJ_ROOT/build/tmp/work/armv8a-poky-linux/orbbec-camera/0.0.2-r0/image/usr/bin/orbbec-utility "$FTP_DIR/gray/amr/"
+			run_cmd cp -rf "$PROJ_ROOT/build/tmp/work/armv8a-poky-linux/orbbec-camera/0.0.2-r0/image/usr/bin/orbbec-utility" "$FTP_DIR/gray/amr/"
 		done
 	fi
 fi
