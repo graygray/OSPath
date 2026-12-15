@@ -1,6 +1,7 @@
 source "$(dirname -- "${BASH_SOURCE[0]}")/../lib/share.sh" || exit 1
 
 xDir=~/"OSPath/AICamera"
+dir_ftp="/mnt/reserved/10.1.13.207"
 
 # Loop through all parameters passed to the script
 echo "param 0: $0"
@@ -588,7 +589,7 @@ cp)
 		fi
 		exit $?
 	elif [ "$2" = "ftp" ]; then
-		path="/mnt/reserved/10.1.13.207"
+		path="$dir_ftp"
 		mkdir -p "$path" || exit 1
 		cp -rf $3 $path 
 	fi
@@ -1317,7 +1318,7 @@ aic)
 
 	elif [ "$2" = "iq" ]; then
 		log_separator "IQ DB Operation"
-		dir_iq="/mnt/reserved/10.1.13.207/IQ_DB"
+		dir_iq="$dir_ftp/IQ_DB"
 		dir_iq_new="$dir_iq/db_new"
 		dir_iq_old="$dir_iq/db_origin"
 		dir_iq_dev="/usr/share/mtkcam/DataSet/SQLiteModule/db"
@@ -1624,10 +1625,10 @@ aic)
 			ftp_pass="RzcNtyyb"
 			ftp_host="1.34.53.139"
 
-			dir_ftp="upload/ramen/fw"
+			dir_ftp_remote="upload/ramen/fw"
 			dir_local="/mnt/reserved"
 			cd $dir_local
-			wget --mirror --user="$ftp_user" --password="$ftp_pass" "ftp://$ftp_host/$dir_ftp" --no-parent --cut-dirs=3
+			wget --mirror --user="$ftp_user" --password="$ftp_pass" "ftp://$ftp_host/$dir_ftp_remote" --no-parent --cut-dirs=3
 
 	elif [ "$2" = "do" ]; then
 		run_cmd gpioset 0 3=$3 7=$3
@@ -1920,7 +1921,7 @@ aic)
 
 	elif [ "$2" = "stress" ]; then
 		echo "run stress..."
-		dir_npu="/mnt/reserved/10.1.13.207/stress_npu"
+		dir_npu="$dir_ftp/stress_npu"
 		if [ "$3" = "on" ]; then
 			curl http://localhost:8765/fw/pwm/1/100
 			if is_visionhub ; then
@@ -2187,7 +2188,7 @@ except KeyboardInterrupt:
 		elif [ "$3" = "utility" ]; then
 			run_cmd pkill orbbec-utility
 			sleep 1
-			run_cmd env XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-1 /mnt/reserved/10.1.13.207/orbbec-utility &
+			run_cmd env XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-1 "$dir_ftp/orbbec-utility" &
 		else
 			echo "Orbbec camera commands:"
 			echo "  <camera> = camera_front_up(default)|camera_front_down|camera_rear_down|camera_rear_up"
