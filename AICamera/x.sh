@@ -2186,6 +2186,7 @@ except KeyboardInterrupt:
 			run_cmd ros2 param dump "/$orbbec_cam"
 		
 		elif [ "$3" = "utility" ]; then
+			run_cmd chmod 777 $dir_ftp/orbbec-utility
 			run_cmd pkill orbbec-utility
 			sleep 1
 			run_cmd env XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-1 "$dir_ftp/orbbec-utility" &
