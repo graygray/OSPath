@@ -2183,6 +2183,11 @@ except KeyboardInterrupt:
 			run_cmd ros2 topic hz "$4"
 		elif [ "$3" = "param" ]; then
 			run_cmd ros2 param dump "/$orbbec_cam"
+		
+		elif [ "$3" = "utility" ]; then
+			run_cmd pkill orbbec-utility
+			sleep 1
+			run_cmd XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-1 /tmp/orbbec-utility &
 		else
 			echo "Orbbec camera commands:"
 			echo "  <camera> = camera_front_up(default)|camera_front_down|camera_rear_down|camera_rear_up"
