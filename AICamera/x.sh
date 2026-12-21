@@ -896,6 +896,7 @@ aic)
 			echo ""
 			if [ -s "$primax_dir/misc/application_tag" ]; then
 				echo "App Tag:" && cat "$primax_dir/misc/application_tag" && echo
+				log_separator
 			fi
 			if [ "$project_string" = "amr" ]; then
 				run_cmd --pipe ps aux -- grep -E --color=auto "gst|lora|motor"
