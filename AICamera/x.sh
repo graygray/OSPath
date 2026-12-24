@@ -799,14 +799,7 @@ aic)
 			ps aux | grep -E --color=auto "wpa_supplicant|hostapd|dhcp"
 
 		elif [ "$3" = "i2c" ]; then
-			log_step "ls /dev/i2c-*"
-			ls /dev/i2c-*
-			run_cmd i2cdetect -r -y 0
-			run_cmd i2cdetect -r -y 1
-			run_cmd i2cdetect -r -y 2
-			run_cmd i2cdetect -r -y 3
-			run_cmd i2cdetect -r -y 4
-			run_cmd i2cdetect -r -y 5
+			run_cmd /usr/share/primax-qml-tools/utility/scan-i2c.sh			
 			
 		elif [ "$3" = "di" ]; then
 			run_cmd gpioget /dev/gpiochip0 0 1
