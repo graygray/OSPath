@@ -131,6 +131,115 @@ wait_for_runtime_process() {
 	done
 }
 
+# Use the robot's own discovery settings for CLI queries and camera reloads.
+orbbec_ros_env() {
+	local domain
+	domain=$(fw_printenv -n ros_domain_id 2>/dev/null)
+	if [[ "$domain" =~ ^[0-9]+$ ]]; then
+		export ROS_DOMAIN_ID="$domain"
+	fi
+	if [ -r /etc/fastdds/super_client.xml ]; then
+		export FASTRTPS_DEFAULT_PROFILES_FILE=/etc/fastdds/super_client.xml
+		export ROS_DISCOVERY_SERVER=127.0.0.1:11811 ROS_LOCALHOST_ONLY=0
+	fi
+}
+
+# The GUI opens the selected device itself. Keep a supervisor alive across SSH logout.
+orbbec_utility() {
+	local log=/tmp/orbbec-utility.log
+	[ -x /usr/bin/orbbec-utility ] || { echo "Missing /usr/bin/orbbec-utility" >&2; return 1; }
+	if pgrep -x orbbec-utility >/dev/null; then
+		echo "Orbbec Utility is already running" >&2
+		return 1
+	fi
+	export XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-1
+	nohup python3 -u - "$@" >>"$log" 2>&1 <<'PY' &
+import fcntl
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+def cameras():
+    result = {}
+    for path in Path('/proc').glob('[0-9]*/cmdline'):
+        try:
+            args = path.read_bytes().decode(errors='replace').split('\0')
+            if not args[0].endswith('/component_container') or '__node:=camera_container' not in args:
+                continue
+            for arg in args:
+                if arg.startswith('__ns:=/camera_'):
+                    result[arg.split(':=')[1]] = path.parent.name
+        except OSError:
+            continue
+    return result
+
+def reload_camera():
+    import rclpy
+    from std_msgs.msg import String
+    rclpy.init(args=[])
+    node = rclpy.create_node('orbbec_utility_restore')
+    replies = []
+
+    def receive(msg):
+        try:
+            event = json.loads(msg.data)
+        except ValueError:
+            return
+        if isinstance(event, dict) and event.get('event') == 'reload_camera_complete':
+            replies.append(event)
+
+    node.create_subscription(String, '/ui_event', receive, 10)
+    publisher = node.create_publisher(String, '/ui_event', 10)
+    try:
+        deadline = time.monotonic() + 15
+        while not any(i.node_name == 'nmgr_control' for i in node.get_subscriptions_info_by_topic('/ui_event')):
+            if time.monotonic() >= deadline:
+                raise RuntimeError('nmgr_control unavailable')
+            rclpy.spin_once(node, timeout_sec=0.2)
+        time.sleep(2)
+        publisher.publish(String(data=json.dumps({'event': 'reload_camera'})))
+        deadline = time.monotonic() + 45
+        while not replies and time.monotonic() < deadline:
+            rclpy.spin_once(node, timeout_sec=0.2)
+        if not replies or not replies[0].get('ok'):
+            raise RuntimeError('camera reload failed or timed out')
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+if sys.argv[1:] == ['reload']:
+    reload_camera()
+    print('Camera manager confirmed relaunch')
+    sys.exit(0)
+
+lock = open('/run/orbbec-utility.lock', 'a')
+fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+before = cameras()
+managed = subprocess.run(['pgrep', '-f', '(^|/)ros2 launch wheeltec_nav2 camera_switch_launch[.]py( |$)'],
+                         stdout=subprocess.DEVNULL).returncode == 0
+print(time.ctime(), 'Camera containers before Utility:', before)
+status = subprocess.call(['/usr/bin/orbbec-utility', *sys.argv[1:]], stdin=subprocess.DEVNULL)
+print('Utility exited:', status)
+missing = before.keys() - cameras().keys()
+if missing:
+    if not managed:
+        sys.exit('Manual camera launch stopped. Relaunch the original command for ' + str(missing))
+    print('Requesting camera reload for', missing)
+    reload_camera()
+    for _ in range(60):
+        if before.keys() <= cameras().keys():
+            print('Camera containers restored:', cameras())
+            break
+        time.sleep(1)
+    else:
+        sys.exit('Missing camera containers: ' + str(before.keys() - cameras().keys()))
+sys.exit(status)
+PY
+	echo "Orbbec supervisor PID $! — log: $log"
+}
+
 # Stop running Orbbec camera launches (node_manager's camera_switch_launch.py and
 # manual "ros2 launch orbbec_camera ..." runs) and everything they started, so a
 # new launch can open the USB devices. node_manager does not respawn the camera.
@@ -2130,7 +2239,8 @@ except KeyboardInterrupt:
 		fi
 
 	elif [ "$2" = "orbbec" ]; then
-		# camera_name -> launch file / usb_port (same as wheeltec_nav2 camera_switch_launch.py)
+		orbbec_ros_env
+		# Manual launch USB defaults for Atom. Use "r all" for robot configuration.
 		orbbec_cam="${4:-camera_front_up}"
 		case "$orbbec_cam" in
 			camera_front_down) orbbec_launch="gemini_ew.launch.py"; orbbec_usb="3-1.2.1" ;;
@@ -2177,25 +2287,49 @@ except KeyboardInterrupt:
 			fi
 			run_cmd ros2 topic hz "$4"
 		elif [ "$3" = "param" ]; then
-			run_cmd ros2 param dump "/$orbbec_cam"
-		
+			run_cmd ros2 param dump "/$orbbec_cam/$orbbec_cam"
+		elif [ "$3" = "leg" ] || [ "$3" = "legfilter" ] || [ "$3" = "filter" ]; then
+			flag=enable_chair_leg_detection
+			[ "$3" = leg ] || flag=enable_chair_leg_filter
+			case "${4:-get}" in
+				camera_*) action="${5:-get}" ;;
+				*)
+					[ "$#" -le 4 ] || { echo "Expected [camera] [get|on|off]" >&2; exit 1; }
+					orbbec_cam=camera_front_up
+					action="${4:-get}"
+					;;
+			esac
+			node="/$orbbec_cam/$orbbec_cam"
+			case "$action" in
+				get) run_cmd ros2 param get --no-daemon --spin-time 3 "$node" "$flag" ;;
+				on|true) run_cmd ros2 param set --no-daemon --spin-time 3 "$node" "$flag" true ;;
+				off|false) run_cmd ros2 param set --no-daemon --spin-time 3 "$node" "$flag" false ;;
+				*) echo "Expected get, on or off" >&2; exit 1 ;;
+			esac
 		elif [ "$3" = "utility" ]; then
-			run_cmd chmod 777 $dir_ftp/orbbec-utility
-			run_cmd pkill orbbec-utility
-			sleep 1
-			run_cmd env XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-1 "$dir_ftp/orbbec-utility" &
+			if [ -n "$4" ]; then
+				orbbec_utility --sn "$4" || exit 1
+			else
+				orbbec_utility || exit 1
+			fi
+		elif [ "$3" = "reload" ]; then
+			orbbec_utility reload || exit 1
 		else
 			echo "Orbbec camera commands:"
 			echo "  <camera> = camera_front_up(default)|camera_front_down|camera_rear_down|camera_rear_up"
 			echo "  $0 aic orbbec r [<camera>|all]      Stop running camera launches, then launch one camera"
 			echo "                                      or all via camera_switch_launch.py"
 			echo "  $0 aic orbbec stop                  Stop node_manager's and manual camera launches"
-			echo "                                      (node_manager does not relaunch it; reboot to restore)"
+			echo "                                      (use reload to restore managed cameras)"
 			echo "  $0 aic orbbec i                     Reinstall orbbec-camera-msgs + orbbec-camera IPKs"
 			echo "  $0 aic orbbec ck                    Check installed IPKs, USB devices, running processes"
 			echo "  $0 aic orbbec list                  List camera nodes and topics"
 			echo "  $0 aic orbbec hz <topic>            Show topic rate"
 			echo "  $0 aic orbbec param [<camera>]      Dump camera node parameters"
+			echo "  $0 aic orbbec utility [serial]      Open installed GUI, restore managed cameras on exit"
+			echo "  $0 aic orbbec reload                Reload managed cameras via node_manager"
+			echo "  $0 aic orbbec leg [on|off|get]        Chair-leg detection (camera_front_up)"
+			echo "  $0 aic orbbec legfilter [on|off|get]  Leg shape filter (camera_front_up)"
 		fi
 
 	fi
